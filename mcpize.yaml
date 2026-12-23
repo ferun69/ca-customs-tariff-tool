@@ -1,7 +1,6 @@
-# MCPize deployment manifest (optional - MCPize auto-detects TypeScript projects).
-runtime: typescript
+version: 1
+runtime: container
 build:
-  command: npm ci && npm run build:data && npm run build
+  dockerfile: Dockerfile.mcp
 startCommand:
   type: http
-  command: node dist/src/mcp-server.js --http
