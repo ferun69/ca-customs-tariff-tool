@@ -1,0 +1,15 @@
+FROM node:24-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-openpyxl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --include=dev --quiet
+COPY . ./
+RUN npm run build:data && npm run build \
+    && npm prune --omit=dev --quiet
+
+ENV NODE_ENV=production PORT=3000 MCP_TRANSPORT=http
+EXPOSE 3000
+CMD ["node", "dist/src/mcp-server.js", "--http"]

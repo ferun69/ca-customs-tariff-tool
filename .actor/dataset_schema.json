@@ -1,0 +1,122 @@
+{
+  "actorSpecification": 1,
+  "fields": {
+    "type": "object",
+    "properties": {
+      "index": {
+        "type": "integer",
+        "description": "Operation number within the run (0-based)."
+      },
+      "ok": {
+        "type": "boolean"
+      },
+      "mode": {
+        "type": "string"
+      },
+      "tool": {
+        "type": "string"
+      },
+      "code": {
+        "type": "string"
+      },
+      "full_description": {
+        "type": "string"
+      },
+      "mfn_rate": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "treatment": {
+        "type": "string"
+      },
+      "rate": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "customs_value_cad": {
+        "type": "number"
+      },
+      "estimated_duty_cad": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "result": {
+        "type": "object",
+        "description": "Full structured result."
+      },
+      "error": {
+        "type": "object"
+      }
+    }
+  },
+  "views": {
+    "overview": {
+      "title": "Overview",
+      "transformation": {
+        "fields": [
+          "index",
+          "ok",
+          "mode",
+          "code",
+          "full_description",
+          "mfn_rate",
+          "treatment",
+          "rate",
+          "customs_value_cad",
+          "estimated_duty_cad"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "index": {
+            "label": "#",
+            "format": "number"
+          },
+          "ok": {
+            "label": "OK",
+            "format": "boolean"
+          },
+          "mode": {
+            "label": "Mode",
+            "format": "text"
+          },
+          "code": {
+            "label": "Code",
+            "format": "text"
+          },
+          "full_description": {
+            "label": "Full description",
+            "format": "text"
+          },
+          "mfn_rate": {
+            "label": "MFN rate",
+            "format": "text"
+          },
+          "treatment": {
+            "label": "Treatment",
+            "format": "text"
+          },
+          "rate": {
+            "label": "Rate",
+            "format": "text"
+          },
+          "customs_value_cad": {
+            "label": "Value (CAD)",
+            "format": "number"
+          },
+          "estimated_duty_cad": {
+            "label": "Est. duty (CAD)",
+            "format": "number"
+          }
+        }
+      }
+    }
+  }
+}

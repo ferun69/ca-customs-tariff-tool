@@ -1,0 +1,7 @@
+# MCPize deployment manifest (optional - MCPize auto-detects TypeScript projects).
+runtime: typescript
+build:
+  command: npm ci && npm run build:data && npm run build
+startCommand:
+  type: http
+  command: node dist/src/mcp-server.js --http

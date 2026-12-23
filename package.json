@@ -1,0 +1,39 @@
+{
+  "name": "canadian-customs-tariff-duty-lookup",
+  "version": "1.0.0",
+  "description": "Canadian Customs Tariff & Duty Lookup - Apify Actor + MCP server built on the official CBSA 2027 Customs Tariff",
+  "main": "dist/src/main.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "build:data": "python3 scripts/build_data.py",
+    "refresh-data": "bash scripts/refresh-data.sh",
+    "verify:data": "python3 scripts/verify_against_cbsa.py",
+    "start": "node dist/src/main.js",
+    "start:mcp": "node dist/src/mcp-server.js",
+    "start:mcp:http": "node dist/src/mcp-server.js --http",
+    "test": "npm run build && node --test dist/test/*.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "apify": "^4.0.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "canadian-customs-tariff-mcp": "dist/src/mcp-server.js",
+    "canadian-customs-tariff": "dist/src/cli.js"
+  }
+}

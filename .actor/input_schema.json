@@ -1,0 +1,117 @@
+{
+  "title": "Canadian Customs Tariff & Duty Lookup input",
+  "description": "Choose a mode and fill in the fields for that mode. Use 'batch' to run several operations in one run.",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "mode": {
+      "title": "Mode",
+      "description": "lookup = find a code; search = keyword search; estimate = estimate duty in CAD; agreements = list tariff treatments / trade agreements.",
+      "type": "string",
+      "enum": [
+        "lookup",
+        "search",
+        "estimate",
+        "agreements"
+      ],
+      "default": "lookup",
+      "editor": "select"
+    },
+    "code": {
+      "title": "Tariff code",
+      "description": "Lookup/estimate: Canadian HS or tariff code, 2-10 digits, dots optional (e.g. 3208.90.90.20, 3208909020, 3208.90, 3208).",
+      "type": "string",
+      "editor": "textfield",
+      "prefill": "3208.90.90.20"
+    },
+    "query": {
+      "title": "Search keywords",
+      "description": "Search: words describing the goods, e.g. paint, roasted coffee, bicycle, steel.",
+      "type": "string",
+      "editor": "textfield"
+    },
+    "chapter": {
+      "title": "Chapter filter",
+      "description": "Search: restrict to one HS chapter (1-99).",
+      "type": "integer",
+      "editor": "number"
+    },
+    "dutyFreeOnly": {
+      "title": "Duty-free only",
+      "description": "Search: only results whose MFN rate is Free (or Free under the chosen agreement).",
+      "type": "boolean",
+      "default": false,
+      "editor": "checkbox"
+    },
+    "agreement": {
+      "title": "Agreement / treatment filter",
+      "description": "Search: treatment code such as UST (CUSMA-US), MXT, CEUT (CETA), CPTPT, UKT, GPT. Aliases CUSMA, CETA, CPTPP accepted.",
+      "type": "string",
+      "editor": "textfield"
+    },
+    "level": {
+      "title": "Search level",
+      "description": "Search: 8-digit tariff items, 10-digit classification numbers, or both.",
+      "type": "string",
+      "enum": [
+        "all",
+        "tariff_items",
+        "classifications"
+      ],
+      "default": "all",
+      "editor": "select"
+    },
+    "limit": {
+      "title": "Max results",
+      "description": "Search / prefix lookup: maximum results to return.",
+      "type": "integer",
+      "default": 10,
+      "editor": "number"
+    },
+    "offset": {
+      "title": "Offset",
+      "description": "Pagination offset.",
+      "type": "integer",
+      "editor": "number"
+    },
+    "customsValueCad": {
+      "title": "Customs value (CAD)",
+      "description": "Estimate: value for duty in Canadian dollars.",
+      "type": "number",
+      "editor": "number",
+      "prefill": 1000
+    },
+    "originCountry": {
+      "title": "Origin country",
+      "description": "Estimate/agreements: country of origin, English name or ISO 2-letter code (e.g. China, CN, USA, US).",
+      "type": "string",
+      "editor": "textfield"
+    },
+    "treatment": {
+      "title": "Tariff treatment",
+      "description": "Estimate: treatment to apply, e.g. MFN, UST, CUSMA, CEUT, CPTPT, UKT, GPT. If empty, the default for the origin country is used.",
+      "type": "string",
+      "editor": "textfield"
+    },
+    "compareAll": {
+      "title": "Compare all treatments",
+      "description": "Estimate: when no origin country is given, also return duty under every treatment.",
+      "type": "boolean",
+      "default": false,
+      "editor": "checkbox"
+    },
+    "includeClassifications": {
+      "title": "Include 10-digit classification numbers",
+      "description": "Lookup of an 8-digit tariff item: include its 10-digit classification numbers.",
+      "type": "boolean",
+      "default": true,
+      "editor": "checkbox"
+    },
+    "batch": {
+      "title": "Batch operations",
+      "description": "Optional list of operations, each an object with the same fields as above, e.g. [{\"mode\":\"lookup\",\"code\":\"8712.00.00\"},{\"mode\":\"search\",\"query\":\"coffee\"}]. When set, the top-level fields are only used as defaults.",
+      "type": "array",
+      "editor": "json"
+    }
+  }
+}
