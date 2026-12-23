@@ -10,6 +10,6 @@ COPY . ./
 RUN npm run build:data && npm run build \
     && npm prune --omit=dev --quiet
 
-ENV NODE_ENV=production PORT=3000 MCP_TRANSPORT=http
-EXPOSE 3000
+ENV NODE_ENV=production MCP_TRANSPORT=http
+EXPOSE 8080
 CMD ["node", "dist/src/mcp-server.js", "--http"]

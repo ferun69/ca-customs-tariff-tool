@@ -56,11 +56,11 @@ async function main() {
     console.error("canadian-customs-tariff MCP server running on stdio (" + engine.meta.source_edition + ")");
     return;
   }
-  const port = Number(process.env.PORT ?? process.env.MCP_PORT ?? 3000);
-  const host = process.env.HOST ?? "0.0.0.0";
+  const port = Number(process.env.PORT || process.env.MCP_PORT || 8080);
+  const host = process.env.HOST || "0.0.0.0";
   const httpServer = createHttpServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    if (req.method === "GET" && (url.pathname === "/health" || url.pathname === "/healthz")) {
+    if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/health" || url.pathname === "/healthz")) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ status: "ok", server: "canadian-customs-tariff", version: VERSION, source: engine.meta.source_edition }));
       return;

@@ -12,5 +12,6 @@ RUN npm run build:data && npm run build \
     && npm prune --omit=dev --quiet
 
 ENV NODE_ENV=production
-# Default: Apify Actor. For the MCP server use: node dist/src/mcp-server.js --http
-CMD ["node", "dist/src/main.js"]
+EXPOSE 8080
+# On Apify (APIFY_IS_AT_HOME set) run the Actor; otherwise run the Streamable HTTP MCP server on $PORT.
+CMD ["sh", "-c", "if [ -n \"$APIFY_IS_AT_HOME\" ]; then exec node dist/src/main.js; else exec node dist/src/mcp-server.js --http; fi"]
