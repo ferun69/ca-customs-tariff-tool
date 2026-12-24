@@ -6,12 +6,13 @@
   "properties": {
     "mode": {
       "title": "Mode",
-      "description": "lookup = find a code; search = keyword search; estimate = estimate duty in CAD; agreements = list tariff treatments / trade agreements.",
+      "description": "lookup = find a code; search = keyword search; estimate = estimate duty in CAD; batch_estimate_duty = estimate a 1-100 line manifest; agreements = list tariff treatments / trade agreements.",
       "type": "string",
       "enum": [
         "lookup",
         "search",
         "estimate",
+        "batch_estimate_duty",
         "agreements"
       ],
       "default": "lookup",
@@ -99,6 +100,44 @@
       "type": "boolean",
       "default": false,
       "editor": "checkbox"
+    },
+    "province": {
+      "title": "Province / territory",
+      "description": "Estimate or batch: destination province or territory (ON, BC, AB, QC, MB, SK, NS, NB, NL, PE, NT, NU, YT). When set, GST/HST is included automatically.",
+      "type": "string",
+      "enum": ["ON", "BC", "AB", "QC", "MB", "SK", "NS", "NB", "NL", "PE", "NT", "NU", "YT"],
+      "editor": "select"
+    },
+    "includeTax": {
+      "title": "Include GST/HST",
+      "description": "Estimate or batch: add GST/HST on the duty-paid value. Leave unset to keep the duty-only default, unless a province is set (then tax is included automatically).",
+      "type": "boolean",
+      "editor": "checkbox"
+    },
+    "surtaxRatePct": {
+      "title": "Surtax rate (%)",
+      "description": "Estimate: optional Canadian surtax percent on customs value (0-200, default 0), e.g. 25 for a retaliatory or steel/aluminum/EV surtax.",
+      "type": "number",
+      "editor": "number"
+    },
+    "items": {
+      "title": "Manifest items",
+      "description": "batch_estimate_duty: 1-100 lines, each { tariffCode, customsValue, originCountry?, quantity?, description?, surtaxRatePct? }.",
+      "type": "array",
+      "editor": "json"
+    },
+    "defaultOriginCountry": {
+      "title": "Default origin country",
+      "description": "batch_estimate_duty: origin used when a line omits originCountry.",
+      "type": "string",
+      "editor": "textfield"
+    },
+    "currency": {
+      "title": "Currency",
+      "description": "batch_estimate_duty: must be CAD (default). Values are Canadian dollars.",
+      "type": "string",
+      "default": "CAD",
+      "editor": "textfield"
     },
     "includeClassifications": {
       "title": "Include 10-digit classification numbers",

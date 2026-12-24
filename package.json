@@ -1,6 +1,6 @@
 {
   "name": "canadian-customs-tariff-duty-lookup",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Canadian Customs Tariff & Duty Lookup - Apify Actor + MCP server built on the official CBSA 2027 Customs Tariff",
   "main": "dist/src/main.js",
   "directories": {

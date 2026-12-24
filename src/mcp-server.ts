@@ -12,14 +12,14 @@ import { createServer as createHttpServer } from "node:http";
 import { TariffEngine } from "./engine.js";
 import { TOOL_DEFS, TOOL_NAMES, dispatch, ToolName } from "./tools.js";
 
-const VERSION = "1.0.0";
+const VERSION = "2.0.0";
 
 export function createMcpServer(engine: TariffEngine): McpServer {
   const server = new McpServer(
     { name: "canadian-customs-tariff", version: VERSION },
     {
       instructions: "Canadian import duty lookups from the official CBSA " + (engine.meta.source_edition ?? "Customs Tariff") +
-        ". Use search_tariffs to find candidate codes by keyword, lookup_tariff_code for a known code, estimate_duty for duty in CAD, and list_agreements for tariff treatment codes. Results are informational, not CBSA rulings.",
+        ". Use search_tariffs to find candidate codes by keyword, lookup_tariff_code for a known code, estimate_duty for duty in CAD (optional province, GST/HST and surtax landed cost), batch_estimate_duty for a 1-100 line manifest, and list_agreements for tariff treatment codes. Results are informational, not CBSA rulings.",
     },
   );
   for (const name of TOOL_NAMES) {
