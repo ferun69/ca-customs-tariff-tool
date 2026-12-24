@@ -10,7 +10,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const EXPECTED_TOOLS = ["estimate_duty", "list_agreements", "lookup_tariff_code", "search_tariffs"];
+const EXPECTED_TOOLS = ["batch_estimate_duty", "estimate_duty", "list_agreements", "lookup_tariff_code", "search_tariffs"];
 
 function parse(res: any) { return JSON.parse(res.content[0].text); }
 
@@ -28,6 +28,23 @@ async function exercise(client: Client) {
 
   const d = parse(await client.callTool({ name: "estimate_duty", arguments: { code: "8712.00.00.12", customs_value_cad: 500, origin_country: "China" } }));
   assert.equal(d.treatment_applied.estimated_duty_cad, 65);
+  assert.equal(d.landed_cost, undefined);
+
+  const taxed = parse(await client.callTool({ name: "estimate_duty", arguments: { code: "3208.90.90.20", customs_value_cad: 1000, origin_country: "China", province: "NS" } }));
+  assert.equal(taxed.gst_hst_rate_pct, 14);
+  assert.equal(taxed.tax_type, "HST");
+  assert.equal(taxed.duty_paid_value, 1065);
+
+  const batch = parse(await client.callTool({ name: "batch_estimate_duty", arguments: {
+    province: "ON", default_origin_country: "China",
+    items: [
+      { tariff_code: "3208.90.90.20", customs_value: 1000 },
+      { tariff_code: "bad", customs_value: 10 },
+    ],
+  } }));
+  assert.equal(batch.summary.succeeded_count, 1);
+  assert.equal(batch.summary.failed_count, 1);
+  assert.equal(batch.summary.total_duty, 65);
 
   const g = parse(await client.callTool({ name: "list_agreements", arguments: { country: "US" } }));
   assert.ok(g.country.eligible_treatments.some((t: any) => t.code === "UST"));
@@ -72,7 +89,7 @@ test("MCP server over Streamable HTTP (official MCP client) + raw JSON-RPC + hea
     assert.equal(init.status, 200);
     assert.equal(init.body.result.serverInfo.name, "canadian-customs-tariff");
     const list = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
-    assert.equal(list.body.result.tools.length, 4);
+    assert.equal(list.body.result.tools.length, 5);
     const call = await rpc({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "lookup_tariff_code", arguments: { code: "320890" } } });
     const data = JSON.parse(call.body.result.content[0].text);
     assert.equal(data.match_type, "prefix");
@@ -82,7 +99,7 @@ test("MCP server over Streamable HTTP (official MCP client) + raw JSON-RPC + hea
   }
 });
 
-test("Apify Actor local runs: all four modes, batch, and error handling", () => {
+test("Apify Actor local runs: all modes, batch, landed cost, and error handling", () => {
   const run = (input: any) => {
     const dir = mkdtempSync(join(tmpdir(), "tariff-actor-"));
     const kv = join(dir, "key_value_stores", "default");
@@ -110,6 +127,27 @@ test("Apify Actor local runs: all four modes, batch, and error handling", () => 
 
   const est = run({ mode: "estimate", code: "3208909020", customsValueCad: 1000, originCountry: "China" });
   assert.equal(est.items[0].estimated_duty_cad, 65);
+  assert.equal(est.items[0].result.landed_cost, undefined);
+
+  const landed = run({ mode: "estimate", code: "3208909020", customsValueCad: 1000, originCountry: "China", province: "ON", surtaxRatePct: 25 });
+  assert.equal(landed.items[0].ok, true);
+  assert.equal(landed.items[0].result.surtax_amount, 250);
+  assert.equal(landed.items[0].result.gst_hst_rate_pct, 13);
+  assert.equal(landed.items[0].total_landed_cost, 1485.95);
+
+  const manifest = run({
+    mode: "batch_estimate_duty", province: "NB", defaultOriginCountry: "China",
+    items: [
+      { tariffCode: "3208.90.90.20", customsValue: 1000 },
+      { tariffCode: "nope", customsValue: 5 },
+    ],
+  });
+  assert.equal(manifest.status, 0);
+  assert.equal(manifest.items[0].ok, true);
+  assert.equal(manifest.items[0].succeeded_count, 1);
+  assert.equal(manifest.items[0].failed_count, 1);
+  assert.equal(manifest.items[0].result.summary.total_duty, 65);
+  assert.equal(manifest.items[0].result.items[0].gst_hst_rate_pct, 15);
 
   const agr = run({ mode: "agreements", originCountry: "Vietnam" });
   assert.equal(agr.items[0].result.treatments.length, 27);

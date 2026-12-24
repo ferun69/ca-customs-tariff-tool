@@ -46,6 +46,42 @@
           "null"
         ]
       },
+      "province": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "gst_hst_amount": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "total_landed_cost": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "item_count": {
+        "type": "integer"
+      },
+      "succeeded_count": {
+        "type": "integer"
+      },
+      "failed_count": {
+        "type": "integer"
+      },
+      "total_customs_value": {
+        "type": "number"
+      },
+      "total_duty": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
       "result": {
         "type": "object",
         "description": "Full structured result."
@@ -69,7 +105,13 @@
           "treatment",
           "rate",
           "customs_value_cad",
-          "estimated_duty_cad"
+          "estimated_duty_cad",
+          "province",
+          "gst_hst_amount",
+          "total_landed_cost",
+          "item_count",
+          "succeeded_count",
+          "failed_count"
         ]
       },
       "display": {
@@ -113,6 +155,30 @@
           },
           "estimated_duty_cad": {
             "label": "Est. duty (CAD)",
+            "format": "number"
+          },
+          "province": {
+            "label": "Province",
+            "format": "text"
+          },
+          "gst_hst_amount": {
+            "label": "GST/HST (CAD)",
+            "format": "number"
+          },
+          "total_landed_cost": {
+            "label": "Landed cost (CAD)",
+            "format": "number"
+          },
+          "item_count": {
+            "label": "Items",
+            "format": "number"
+          },
+          "succeeded_count": {
+            "label": "Succeeded",
+            "format": "number"
+          },
+          "failed_count": {
+            "label": "Failed",
             "format": "number"
           }
         }

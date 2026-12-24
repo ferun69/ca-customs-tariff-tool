@@ -80,6 +80,138 @@ export function normalizeCodeInput(input: string): string {
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+/** Canadian province / territory codes accepted by estimate_duty and batch_estimate_duty. */
+export const PROVINCE_CODES = ["ON", "BC", "AB", "QC", "MB", "SK", "NS", "NB", "NL", "PE", "NT", "NU", "YT"] as const;
+export type ProvinceCode = (typeof PROVINCE_CODES)[number];
+
+const HST_RATES: Partial<Record<ProvinceCode, number>> = {
+  ON: 13, NS: 14, NB: 15, NL: 15, PE: 15,
+};
+
+const PROVINCE_ALIASES: Record<string, ProvinceCode> = {
+  ONTARIO: "ON", "BRITISH COLUMBIA": "BC", ALBERTA: "AB", QUEBEC: "QC", QUÉBEC: "QC",
+  MANITOBA: "MB", SASKATCHEWAN: "SK", "NOVA SCOTIA": "NS", "NEW BRUNSWICK": "NB",
+  "NEWFOUNDLAND AND LABRADOR": "NL", NEWFOUNDLAND: "NL", "PRINCE EDWARD ISLAND": "PE", PEI: "PE",
+  "NORTHWEST TERRITORIES": "NT", NUNAVUT: "NU", YUKON: "YT",
+};
+
+const FEDERAL_GST_NOTE =
+  "The 5% figure is federal border GST. Provincial sales tax (PST/QST) may apply separately depending on commercial vs. non-commercial import.";
+
+export interface ProvinceTax {
+  province: ProvinceCode | null;
+  tax_type: "GST" | "HST";
+  gst_hst_rate_pct: number;
+  note: string | null;
+}
+
+export function resolveProvince(input: string | null | undefined): ProvinceCode | null {
+  if (input === undefined || input === null || String(input).trim() === "") return null;
+  const raw = String(input).trim();
+  const up = raw.toUpperCase().replace(/[.]/g, "").replace(/\s+/g, " ");
+  if ((PROVINCE_CODES as readonly string[]).includes(up)) return up as ProvinceCode;
+  if (PROVINCE_ALIASES[up]) return PROVINCE_ALIASES[up];
+  throw new ToolError("INVALID_PROVINCE", '"' + raw + '" is not a Canadian province or territory. Use a two-letter code: ' + PROVINCE_CODES.join(", ") + ".",
+    { valid_codes: [...PROVINCE_CODES] });
+}
+
+/** GST/HST rate for landed-cost estimates. No province → federal 5% GST. */
+export function taxForProvince(province: ProvinceCode | null): ProvinceTax {
+  if (!province) {
+    return { province: null, tax_type: "GST", gst_hst_rate_pct: 5, note: "No province given; federal GST of 5% is applied. " + FEDERAL_GST_NOTE };
+  }
+  const hst = HST_RATES[province];
+  if (hst !== undefined) {
+    return {
+      province, tax_type: "HST", gst_hst_rate_pct: hst,
+      note: province === "NS"
+        ? "Nova Scotia HST is 14% (effective April 1, 2025)."
+        : null,
+    };
+  }
+  return { province, tax_type: "GST", gst_hst_rate_pct: 5, note: FEDERAL_GST_NOTE };
+}
+
+export function resolveIncludeTax(province: ProvinceCode | null, include_tax: boolean | undefined): boolean {
+  if (include_tax === true) return true;
+  if (include_tax === false) return false;
+  return province !== null;
+}
+
+export function parseSurtaxRate(input: unknown): number {
+  if (input === undefined || input === null || input === "") return 0;
+  const n = Number(input);
+  if (!Number.isFinite(n) || n < 0 || n > 200) {
+    throw new ToolError("INVALID_SURTAX", "surtax_rate_pct must be a number from 0 to 200.");
+  }
+  return n;
+}
+
+export interface LandedCost {
+  customs_value_cad: number;
+  duty_amount: number | null;
+  surtax_rate_pct: number;
+  surtax_amount: number;
+  duty_paid_value: number | null;
+  gst_hst_rate_pct: number;
+  gst_hst_amount: number | null;
+  total_taxes_and_duties: number | null;
+  total_landed_cost: number | null;
+  tax_type: "GST" | "HST" | null;
+  province: ProvinceCode | null;
+  include_tax: boolean;
+  note: string | null;
+}
+
+export function computeLandedCost(opts: {
+  customs_value_cad: number;
+  duty_amount: number | null;
+  surtax_rate_pct: number;
+  include_tax: boolean;
+  province: ProvinceCode | null;
+}): LandedCost {
+  const surtax_amount = round2(opts.customs_value_cad * opts.surtax_rate_pct / 100);
+  const tax = opts.include_tax ? taxForProvince(opts.province) : null;
+  const duty = opts.duty_amount;
+  if (typeof duty !== "number") {
+    return {
+      customs_value_cad: opts.customs_value_cad,
+      duty_amount: null,
+      surtax_rate_pct: opts.surtax_rate_pct,
+      surtax_amount,
+      duty_paid_value: null,
+      gst_hst_rate_pct: tax ? tax.gst_hst_rate_pct : 0,
+      gst_hst_amount: null,
+      total_taxes_and_duties: null,
+      total_landed_cost: null,
+      tax_type: tax ? tax.tax_type : null,
+      province: opts.province,
+      include_tax: opts.include_tax,
+      note: "Duty could not be calculated from customs value alone, so duty-paid value, GST/HST and landed cost are not estimated. Surtax is still computed on customs value.",
+    };
+  }
+  const duty_paid_value = round2(opts.customs_value_cad + duty + surtax_amount);
+  const gst_hst_rate_pct = tax ? tax.gst_hst_rate_pct : 0;
+  const gst_hst_amount = tax ? round2(duty_paid_value * gst_hst_rate_pct / 100) : 0;
+  const total_taxes_and_duties = round2(duty + surtax_amount + gst_hst_amount);
+  const total_landed_cost = round2(opts.customs_value_cad + total_taxes_and_duties);
+  return {
+    customs_value_cad: opts.customs_value_cad,
+    duty_amount: duty,
+    surtax_rate_pct: opts.surtax_rate_pct,
+    surtax_amount,
+    duty_paid_value,
+    gst_hst_rate_pct,
+    gst_hst_amount,
+    total_taxes_and_duties,
+    total_landed_cost,
+    tax_type: tax ? tax.tax_type : null,
+    province: opts.province,
+    include_tax: opts.include_tax,
+    note: tax?.note ?? null,
+  };
+}
+
 export interface ParsedRate {
   kind: "free" | "ad_valorem" | "specific_or_compound" | "not_applicable" | "see_note" | "not_available" | "unparsed";
   ad_valorem_percent: number | null;
@@ -508,9 +640,15 @@ export class TariffEngine {
     return o;
   }
 
-  estimateDuty(input: { code: string; customs_value_cad: number; origin_country?: string; treatment?: string; compare_all?: boolean }) {
+  estimateDuty(input: {
+    code: string; customs_value_cad: number; origin_country?: string; treatment?: string; compare_all?: boolean;
+    province?: string; include_tax?: boolean; surtax_rate_pct?: number;
+  }) {
     const value = Number(input.customs_value_cad);
     if (!Number.isFinite(value) || value < 0) throw new ToolError("INVALID_VALUE", "customs_value_cad must be a non-negative number.");
+    const province = resolveProvince(input.province);
+    const includeTax = resolveIncludeTax(province, input.include_tax);
+    const surtaxRate = parseSurtaxRate(input.surtax_rate_pct);
     const { node, item } = this.resolveItemForEstimate(input.code);
     const rates = this.ratesForItem(item.id);
     const warnings: string[] = [];
@@ -539,7 +677,10 @@ export class TariffEngine {
     }
     const applied = this.rateOutcome(treatment, rates, value);
     const res: Row = {
-      input: { code: input.code, customs_value_cad: value, origin_country: input.origin_country ?? null, treatment: input.treatment ?? null },
+      input: {
+        code: input.code, customs_value_cad: value, origin_country: input.origin_country ?? null, treatment: input.treatment ?? null,
+        ...(province || includeTax || surtaxRate ? { province, include_tax: includeTax, surtax_rate_pct: surtaxRate } : {}),
+      },
       matched: {
         code: node.code, level: node.kind, tariff_item: item.code, full_description: node.full_description,
         units_of_measure: this.unitsFor(node),
@@ -566,8 +707,141 @@ export class TariffEngine {
       res.all_treatments = this.treatmentOrder.map((t) => this.rateOutcome(t, rates, value));
     }
     if (warnings.length) res.warnings = warnings;
-    res.disclaimer = "Estimate of customs duty only, from the " + this.meta.source_edition + ". Excludes GST/HST, excise duties and taxes, surtaxes, anti-dumping/countervailing duties, and tariff-rate quota (within/over access) rules. Not a CBSA ruling.";
+    const dutyAmount = typeof applied.estimated_duty_cad === "number" ? applied.estimated_duty_cad : null;
+    if (includeTax || surtaxRate > 0) {
+      const landed = computeLandedCost({
+        customs_value_cad: value, duty_amount: dutyAmount, surtax_rate_pct: surtaxRate,
+        include_tax: includeTax, province,
+      });
+      res.landed_cost = landed;
+      res.surtax_amount = landed.surtax_amount;
+      res.duty_paid_value = landed.duty_paid_value;
+      res.gst_hst_rate_pct = landed.gst_hst_rate_pct;
+      res.gst_hst_amount = landed.gst_hst_amount;
+      res.total_taxes_and_duties = landed.total_taxes_and_duties;
+      res.total_landed_cost = landed.total_landed_cost;
+      res.tax_type = landed.tax_type;
+      res.province = landed.province;
+      if (landed.note) res.tax_note = landed.note;
+      const bits = ["Estimate from the " + this.meta.source_edition + "."];
+      if (surtaxRate > 0) bits.push("Surtax of " + surtaxRate + "% is applied on customs value as supplied by the caller (not looked up from the tariff).");
+      if (includeTax) bits.push("GST/HST is estimated on the duty-paid value (customs value + duty + surtax).");
+      else bits.push("GST/HST is not included.");
+      bits.push("Excludes excise duties and taxes, anti-dumping/countervailing duties, and tariff-rate quota (within/over access) rules. Not a CBSA ruling.");
+      res.disclaimer = bits.join(" ");
+    } else {
+      res.disclaimer = "Estimate of customs duty only, from the " + this.meta.source_edition + ". Excludes GST/HST, excise duties and taxes, surtaxes, anti-dumping/countervailing duties, and tariff-rate quota (within/over access) rules. Not a CBSA ruling.";
+    }
     res.source = this.source;
     return res;
+  }
+
+  // ---------- batch / manifest estimate ----------
+  batchEstimateDuty(input: {
+    items: any[];
+    default_origin_country?: string;
+    province?: string;
+    include_tax?: boolean;
+    currency?: string;
+    treatment?: string;
+  }) {
+    const items = input.items;
+    if (!Array.isArray(items) || items.length < 1 || items.length > 100) {
+      throw new ToolError("INVALID_BATCH", "items must be an array of 1 to 100 line items.");
+    }
+    const currencyRaw = input.currency === undefined || input.currency === null || String(input.currency).trim() === ""
+      ? "CAD" : String(input.currency).trim().toUpperCase();
+    if (currencyRaw !== "CAD" && currencyRaw !== "C$" && currencyRaw !== "CAN") {
+      throw new ToolError("INVALID_CURRENCY", 'currency must be CAD. This tool estimates duty in Canadian dollars only.');
+    }
+    const province = resolveProvince(input.province);
+    const includeTax = resolveIncludeTax(province, input.include_tax);
+
+    const results: Row[] = [];
+    let succeeded = 0;
+    let failed = 0;
+    let missingDuty = 0;
+    let totalCustoms = 0;
+    let totalDuty = 0;
+    let totalSurtax = 0;
+    let totalGst = 0;
+    let dutyComplete = true;
+
+    for (let i = 0; i < items.length; i++) {
+      const raw = items[i] ?? {};
+      const code = raw.tariff_code ?? raw.code;
+      const valueRaw = raw.customs_value ?? raw.customs_value_cad;
+      try {
+        if (code === undefined || code === null || String(code).trim() === "") {
+          throw new ToolError("INVALID_CODE", "Each item needs a tariff_code.");
+        }
+        const value = Number(valueRaw);
+        if (!Number.isFinite(value) || value < 0) {
+          throw new ToolError("INVALID_VALUE", "customs_value must be a non-negative number.");
+        }
+        const est = this.estimateDuty({
+          code: String(code),
+          customs_value_cad: value,
+          origin_country: raw.origin_country ?? input.default_origin_country,
+          treatment: raw.treatment ?? input.treatment,
+          province: input.province,
+          include_tax: input.include_tax,
+          surtax_rate_pct: raw.surtax_rate_pct,
+        });
+        const duty = est.treatment_applied?.estimated_duty_cad;
+        const landed = est.landed_cost as LandedCost | undefined;
+        const surtax = landed ? landed.surtax_amount : round2(value * parseSurtaxRate(raw.surtax_rate_pct) / 100);
+        succeeded++;
+        totalCustoms = round2(totalCustoms + value);
+        totalSurtax = round2(totalSurtax + surtax);
+        if (typeof duty === "number") {
+          totalDuty = round2(totalDuty + duty);
+          const gst = landed && typeof landed.gst_hst_amount === "number" ? landed.gst_hst_amount : 0;
+          totalGst = round2(totalGst + gst);
+        } else {
+          missingDuty++;
+          dutyComplete = false;
+        }
+        results.push({
+          ok: true, index: i,
+          description: raw.description ?? null,
+          quantity: raw.quantity ?? null,
+          ...est,
+        });
+      } catch (e: any) {
+        failed++;
+        const err = e instanceof ToolError
+          ? { code: e.code, message: e.message, ...(e.details !== undefined ? { details: e.details } : {}) }
+          : { code: "INTERNAL_ERROR", message: String(e?.message ?? e) };
+        results.push({ ok: false, index: i, input: raw, error: err });
+      }
+    }
+
+    const totalTaxes = dutyComplete ? round2(totalDuty + totalSurtax + totalGst) : null;
+    const totalLanded = dutyComplete ? round2(totalCustoms + (totalTaxes ?? 0)) : null;
+    return {
+      input: {
+        item_count: items.length,
+        default_origin_country: input.default_origin_country ?? null,
+        province,
+        include_tax: includeTax,
+        currency: "CAD",
+      },
+      items: results,
+      summary: {
+        item_count: items.length,
+        succeeded_count: succeeded,
+        failed_count: failed,
+        total_customs_value: totalCustoms,
+        total_duty: dutyComplete ? totalDuty : null,
+        total_surtax: totalSurtax,
+        total_gst_hst: dutyComplete ? totalGst : null,
+        total_taxes_and_duties: totalTaxes,
+        total_landed_cost: totalLanded,
+        ...(missingDuty ? { items_missing_duty_estimate: missingDuty } : {}),
+      },
+      disclaimer: "Manifest estimate from the " + this.meta.source_edition + ". Invalid codes fail per line and do not fail the batch. Not a CBSA ruling.",
+      source: this.source,
+    };
   }
 }
