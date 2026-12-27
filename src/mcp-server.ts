@@ -1,29 +1,36 @@
 #!/usr/bin/env node
 /**
- * Canadian Customs Tariff & Duty Lookup - MCP server.
+ * North American Trade & Compliance MCP server (v3).
  *   node dist/src/mcp-server.js            # stdio (default; MCPize bridges stdio to HTTP automatically)
- *   node dist/src/mcp-server.js --http     # Streamable HTTP on 0.0.0.0:$PORT (default 3000), endpoint /mcp
+ *   node dist/src/mcp-server.js --http     # Streamable HTTP on 0.0.0.0:$PORT (default 8080), endpoint /mcp
  *   MCP_TRANSPORT=http ...                 # same as --http
+ *
+ * Exposes 20 read-only tools across CBSA 2027, USITC 2026 HTS, Canada recalls,
+ * and Canadian sanctions / listed terrorist entities. The original 5 Canadian
+ * Customs Tariff tools keep their names, schemas, and outputs.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createServer as createHttpServer } from "node:http";
-import { TariffEngine } from "./engine.js";
-import { TOOL_DEFS, TOOL_NAMES, dispatch, ToolName } from "./tools.js";
+import { ALL_TOOL_DEFS, ALL_TOOL_NAMES, DatasetRegistry, SERVER_NAME, VERSION } from "./registry.js";
 
-const VERSION = "2.0.0";
-
-export function createMcpServer(engine: TariffEngine): McpServer {
+export function createMcpServer(registry: DatasetRegistry): McpServer {
+  let edition = "Customs Tariff";
+  try { edition = registry.getTariff().meta.source_edition ?? edition; } catch { /* tariff may be unavailable during degraded startup */ }
   const server = new McpServer(
-    { name: "canadian-customs-tariff", version: VERSION },
+    { name: SERVER_NAME, version: VERSION },
     {
-      instructions: "Canadian import duty lookups from the official CBSA " + (engine.meta.source_edition ?? "Customs Tariff") +
-        ". Use search_tariffs to find candidate codes by keyword, lookup_tariff_code for a known code, estimate_duty for duty in CAD (optional province, GST/HST and surtax landed cost), batch_estimate_duty for a 1-100 line manifest, and list_agreements for tariff treatment codes. Results are informational, not CBSA rulings.",
+      instructions: "North American trade and compliance lookups from official government datasets. " +
+        "Canadian Customs Tariff (" + edition + "): search_tariffs, lookup_tariff_code, estimate_duty, batch_estimate_duty, list_agreements. " +
+        "US HTS (USITC): search_hts, lookup_hts_code, estimate_us_duty, batch_estimate_us_duty, list_us_trade_programs. " +
+        "Canada recalls: search_recalls, get_recall, recent_recalls, check_product_recall, recall_stats. " +
+        "Canadian sanctions: screen_entity, batch_screen_entities, get_sanction_entry, list_sanctions_regimes, sanctions_stats. " +
+        "Results are informational, not CBSA, CBP, Health Canada, or legal rulings.",
     },
   );
-  for (const name of TOOL_NAMES) {
-    const def = TOOL_DEFS[name];
+  for (const name of ALL_TOOL_NAMES) {
+    const def = ALL_TOOL_DEFS[name];
     server.registerTool(
       name,
       {
@@ -33,7 +40,7 @@ export function createMcpServer(engine: TariffEngine): McpServer {
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       },
       async (args: any) => {
-        const r = dispatch(engine, name as ToolName, args);
+        const r = registry.dispatch(name, args);
         if (!r.ok) {
           return { isError: true, content: [{ type: "text" as const, text: JSON.stringify(r.error, null, 2) }] };
         }
@@ -48,12 +55,13 @@ export function createMcpServer(engine: TariffEngine): McpServer {
 }
 
 async function main() {
-  const engine = new TariffEngine();
+  const registry = new DatasetRegistry();
   const http = process.argv.includes("--http") || (process.env.MCP_TRANSPORT ?? "").toLowerCase() === "http";
   if (!http) {
-    const server = createMcpServer(engine);
+    const server = createMcpServer(registry);
     await server.connect(new StdioServerTransport());
-    console.error("canadian-customs-tariff MCP server running on stdio (" + engine.meta.source_edition + ")");
+    const health = registry.health();
+    console.error(SERVER_NAME + " MCP server v" + VERSION + " running on stdio (" + health.tools + " tools, " + health.datasets_ready + "/4 datasets)");
     return;
   }
   const port = Number(process.env.PORT || process.env.MCP_PORT || 8080);
@@ -62,7 +70,7 @@ async function main() {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/health" || url.pathname === "/healthz")) {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ status: "ok", server: "canadian-customs-tariff", version: VERSION, source: engine.meta.source_edition }));
+      res.end(JSON.stringify(registry.health()));
       return;
     }
     if (url.pathname === "/mcp" || url.pathname === "/") {
@@ -82,7 +90,7 @@ async function main() {
       }
       try {
         // stateless: a fresh server + transport per request
-        const server = createMcpServer(engine);
+        const server = createMcpServer(registry);
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
         res.on("close", () => { transport.close(); server.close(); });
         await server.connect(transport);
@@ -99,7 +107,7 @@ async function main() {
     res.writeHead(404, { "content-type": "application/json" });
     res.end(JSON.stringify({ error: "Not found. Use POST /mcp or GET /health." }));
   });
-  httpServer.listen(port, host, () => console.error("canadian-customs-tariff MCP server (Streamable HTTP) listening on " + host + ":" + port + "/mcp"));
+  httpServer.listen(port, host, () => console.error(SERVER_NAME + " MCP server v" + VERSION + " (Streamable HTTP) listening on " + host + ":" + port + "/mcp"));
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

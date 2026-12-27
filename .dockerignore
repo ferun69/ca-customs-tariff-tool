@@ -2,5 +2,15 @@ node_modules
 dist
 storage
 apify_storage
-data/tariff.sqlite
+data/*.sqlite
+data/*.sqlite-*
+data/*.json
+data/*.csv
+data/raw/*.xml
+data/raw/*.XML
+data/raw/*.meta.json
+data/raw/hts.json
+data/raw/hts.csv
+data/raw/source.json
+data/build-status.json
 .git

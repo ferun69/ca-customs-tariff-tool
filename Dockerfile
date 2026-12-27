@@ -1,7 +1,8 @@
 FROM node:24-slim
 
-# Python + openpyxl are only needed to rebuild the SQLite index from CBSA's Excel file.
-RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-openpyxl \
+# Python + openpyxl rebuild the CBSA tariff index; Python also builds HTS and sanctions.
+# curl/ca-certificates support official government downloads at image build time.
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-openpyxl ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src/app
